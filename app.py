@@ -639,9 +639,9 @@ if st.session_state.get("is_running", False):
             f" ({bottom['Daily Change (%)']:+.2f}%)"
         )
 
-    # Display interactive dataframe (closeable/expandable)
+    # Display interactive dataframe (collapsed by default)
 
-    with st.expander("📋 Stock Performance Table", expanded=True):
+    with st.expander("📋 Stock Performance Table", expanded=False):
         st.dataframe(
             df.style.format(
                 {
