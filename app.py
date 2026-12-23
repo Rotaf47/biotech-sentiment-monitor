@@ -635,7 +635,7 @@ if st.session_state.get("is_running", False):
         bottom = valid.iloc[-1]
         st.success(
             f"🚀 **Top Gainer:** {top['Ticker']} ({top['Daily Change (%)']:+.2f}%) &"
-            f" 📉 **Bottom Performer:** {bottom['Ticker']}"
+            f" 📉 **Top Loser:** {bottom['Ticker']}"
             f" ({bottom['Daily Change (%)']:+.2f}%)"
         )
 
