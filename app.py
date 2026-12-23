@@ -250,13 +250,64 @@ def fetch_yfinance_fallback(missing_tickers):
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def fetch_screener_data(ticker_list):
+def fetch_yfinance_rvol_batches(valid_tickers):
+    """Computes RVOL via yfinance history for valid tickers in batches."""
+    rvol_map = {}
+    if not valid_tickers:
+        return rvol_map
+
+    batch_size = 50
+    for i in range(0, len(valid_tickers), batch_size):
+        batch = valid_tickers[i : i + batch_size]
+        try:
+            hist_data = yf.download(
+                batch,
+                period="3mo",
+                interval="1d",
+                auto_adjust=False,
+                group_by="ticker",
+                threads=True,
+                progress=False,
+            )
+            for ticker in batch:
+                try:
+                    if len(batch) == 1:
+                        hist = hist_data
+                    else:
+                        if ticker in hist_data.columns.levels[0]:
+                            hist = hist_data[ticker]
+                        else:
+                            continue
+
+                    if hist.empty or "Volume" not in hist.columns:
+                        continue
+
+                    volumes = hist["Volume"].fillna(0)
+                    if len(volumes) > 1:
+                        latest_vol = float(volumes.iloc[-1])
+                        avg_vol = float(volumes.iloc[:-1].tail(63).mean())
+                        if avg_vol > 0:
+                            rvol_map[ticker] = latest_vol / avg_vol
+                except Exception:
+                    pass
+        except Exception:
+            pass
+    return rvol_map
+
+
+def fetch_screener_data(ticker_list, progress_cb=None):
     price_data = {}
     failed_tickers = []
     missing_tickers = []
+    total_tickers = max(1, len(ticker_list))
 
     # 1. Try fetching via Finviz first (includes Float data)
-    for ticker in ticker_list:
+    for idx, ticker in enumerate(ticker_list, start=1):
+        if progress_cb:
+            progress_cb(
+                min(0.65, (idx / total_tickers) * 0.65),
+                f"Fetching Finviz data ({idx}/{total_tickers}): {ticker}",
+            )
         try:
             stock_info = finviz.get_stock(ticker)
             price = float(stock_info.get("Price", 0))
@@ -290,7 +341,12 @@ def fetch_screener_data(ticker_list):
 
     # 2. For any missing tickers from Finviz, query yfinance for price/volume
     if missing_tickers:
-        yf_data, yf_failed = fetch_yfinance_fallback(missing_tickers)
+        if progress_cb:
+            progress_cb(
+                0.70,
+                f"Fetching yfinance fallback for {len(missing_tickers)} tickers...",
+            )
+        yf_data, yf_failed = fetch_yfinance_fallback(tuple(missing_tickers))
         for t, dat in yf_data.items():
             dat["Float"] = 0.0
             price_data[t] = dat
@@ -299,42 +355,14 @@ def fetch_screener_data(ticker_list):
     # 3. Compute RVOL via yfinance history for ALL successfully gathered tickers
     all_valid_tickers = list(price_data.keys())
     if all_valid_tickers:
-        batch_size = 50
-        for i in range(0, len(all_valid_tickers), batch_size):
-            batch = all_valid_tickers[i : i + batch_size]
-            try:
-                hist_data = yf.download(
-                    batch,
-                    period="3mo",
-                    interval="1d",
-                    auto_adjust=False,
-                    group_by="ticker",
-                    threads=True,
-                    progress=False,
-                )
-                for ticker in batch:
-                    try:
-                        if len(batch) == 1:
-                            hist = hist_data
-                        else:
-                            if ticker in hist_data.columns.levels[0]:
-                                hist = hist_data[ticker]
-                            else:
-                                continue
-
-                        if hist.empty or "Volume" not in hist.columns:
-                            continue
-
-                        volumes = hist["Volume"].fillna(0)
-                        if len(volumes) > 1:
-                            latest_vol = float(volumes.iloc[-1])
-                            avg_vol = float(volumes.iloc[:-1].tail(63).mean())
-                            if avg_vol > 0:
-                                price_data[ticker]["RVOL"] = latest_vol / avg_vol
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+        if progress_cb:
+            progress_cb(
+                0.85,
+                f"Computing RVOL history for {len(all_valid_tickers)} tickers...",
+            )
+        rvol_map = fetch_yfinance_rvol_batches(tuple(all_valid_tickers))
+        for ticker, rvol_val in rvol_map.items():
+            price_data[ticker]["RVOL"] = rvol_val
 
     return price_data, failed_tickers
 
@@ -480,11 +508,24 @@ def fetch_stocktitan_combined_rss():
 
 
 if st.session_state.get("is_running", False):
-    with st.spinner("Fetching live market data..."):
-        price_data, failed_tickers = fetch_screener_data(tickers)
-        ibb_info = fetch_ibb_data()
-        vxn_info = fetch_vxn_data()
-        clinical_rss_entries = fetch_stocktitan_combined_rss()
+    progress_bar = st.progress(0.0, text="Starting market scan...")
+    status_placeholder = st.empty()
+
+    def update_progress(value, message):
+        progress_bar.progress(float(np.clip(value, 0.0, 1.0)), text=message)
+        status_placeholder.caption(message)
+
+    price_data, failed_tickers = fetch_screener_data(
+        tickers, progress_cb=update_progress
+    )
+    update_progress(0.92, "Fetching IBB & ^VXN macro indicators...")
+    ibb_info = fetch_ibb_data()
+    vxn_info = fetch_vxn_data()
+    update_progress(0.97, "Fetching StockTitan Clinical Trials & FDA RSS feeds...")
+    clinical_rss_entries = fetch_stocktitan_combined_rss()
+    progress_bar.progress(1.0, text="Scan complete.")
+    progress_bar.empty()
+    status_placeholder.empty()
 
     results = []
     for ticker in tickers:
