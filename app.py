@@ -143,13 +143,6 @@ min_rvol_filter = st.sidebar.toggle(
     ),
 )
 
-# HIDE / SHOW STOCK PERFORMANCE TABLE
-show_performance_table = st.sidebar.toggle(
-    "📋 Show Stock Performance Table",
-    value=True,
-    help="Show or hide the Stock Performance Table and CSV export button",
-)
-
 
 # Refresh Data button
 
@@ -646,10 +639,9 @@ if st.session_state.get("is_running", False):
             f" ({bottom['Daily Change (%)']:+.2f}%)"
         )
 
-    # Display interactive dataframe (hideable via sidebar toggle)
-    if show_performance_table:
-        st.subheader("📋 Stock Performance Table")
+    # Display interactive dataframe (closeable/expandable)
 
+    with st.expander("📋 Stock Performance Table", expanded=True):
         st.dataframe(
             df.style.format(
                 {
@@ -679,7 +671,9 @@ if st.session_state.get("is_running", False):
         )
 
         # CSV Download Button
+
         timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+
         csv = df.to_csv(index=False).encode("utf-8")
 
         st.download_button(
@@ -689,7 +683,7 @@ if st.session_state.get("is_running", False):
             mime="text/csv",
         )
 
-        st.markdown("---")
+    st.markdown("---")
 
     # ---------------------------------------------------------------------------
     # NATIVE SCROLLABLE CONTAINER FOR COMBINED STOCKTITAN RSS FEEDS
