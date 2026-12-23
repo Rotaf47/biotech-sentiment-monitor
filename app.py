@@ -16,7 +16,6 @@ st.set_page_config(
     page_title="Biotech Sentiment Monitor", page_icon="📈", layout="wide"
 )
 
-
 st.title("🧬 BSM")
 
 st.markdown(
@@ -652,6 +651,26 @@ if st.session_state.get("is_running", False):
     advancing_tickers_pct = df[
         (df["Status"] == "OK") & (df["Daily Change (%)"] > 5.0)
     ].set_index("Ticker")["Daily Change (%)"].to_dict()
+
+    # ---------------------------------------------------------------------------
+    # GREEN RSS NEWS FIRST TOGGLE
+    # ---------------------------------------------------------------------------
+    green_news_first = st.checkbox(
+        "🟢 Green News First",
+        value=False,
+        help=(
+            "Move RSS news associated with stocks advancing more than 5% "
+            "to the top of the feed."
+        ),
+    )
+
+    # If enabled, move news for stocks advancing >5% to the top.
+    # Original chronological order is preserved within each group.
+    if green_news_first:
+        clinical_rss_entries = sorted(
+            clinical_rss_entries,
+            key=lambda entry: entry["ticker"] not in advancing_tickers_pct,
+        )
 
     with st.container(height=400):
         if clinical_rss_entries:
