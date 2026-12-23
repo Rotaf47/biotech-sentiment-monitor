@@ -143,6 +143,13 @@ min_rvol_filter = st.sidebar.toggle(
     ),
 )
 
+# HIDE / SHOW STOCK PERFORMANCE TABLE
+show_performance_table = st.sidebar.toggle(
+    "📋 Show Stock Performance Table",
+    value=True,
+    help="Show or hide the Stock Performance Table and CSV export button",
+)
+
 
 # Refresh Data button
 
@@ -639,52 +646,50 @@ if st.session_state.get("is_running", False):
             f" ({bottom['Daily Change (%)']:+.2f}%)"
         )
 
-    # Display interactive dataframe (with index hidden)
+    # Display interactive dataframe (hideable via sidebar toggle)
+    if show_performance_table:
+        st.subheader("📋 Stock Performance Table")
 
-    st.subheader("📋 Stock Performance Table")
-
-    st.dataframe(
-        df.style.format(
-            {
-                "Previous Close ($)": "{:.4f}",
-                "Latest Close ($)": "{:.4f}",
-                "Change ($)": "{:+.4f}",
-                "Daily Change (%)": "{:+.2f}%",
-                "RVOL": "{:.2f}x",
-                "Float": (
-                    lambda x: f"{x/1e6:.2f}M"
-                    if pd.notnull(x) and x > 0
-                    else "N/A"
-                ),
+        st.dataframe(
+            df.style.format(
+                {
+                    "Previous Close ($)": "{:.4f}",
+                    "Latest Close ($)": "{:.4f}",
+                    "Change ($)": "{:+.4f}",
+                    "Daily Change (%)": "{:+.2f}%",
+                    "RVOL": "{:.2f}x",
+                    "Float": (
+                        lambda x: f"{x/1e6:.2f}M"
+                        if pd.notnull(x) and x > 0
+                        else "N/A"
+                    ),
+                },
+                na_rep="N/A",
+            ),
+            column_config={
+                "Overview": st.column_config.LinkColumn(
+                    "Overview",
+                    help="Click to view StockTitan overview",
+                    max_chars=100,
+                    display_text="Click here",
+                )
             },
-            na_rep="N/A",
-        ),
-        column_config={
-            "Overview": st.column_config.LinkColumn(
-                "Overview",
-                help="Click to view StockTitan overview",
-                max_chars=100,
-                display_text="Click here",
-            )
-        },
-        use_container_width=True,
-        hide_index=True,
-    )
+            use_container_width=True,
+            hide_index=True,
+        )
 
-    # CSV Download Button
+        # CSV Download Button
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+        csv = df.to_csv(index=False).encode("utf-8")
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+        st.download_button(
+            label="📥 Download Results as CSV",
+            data=csv,
+            file_name=f"biotech_daily_screener_{timestamp}.csv",
+            mime="text/csv",
+        )
 
-    csv = df.to_csv(index=False).encode("utf-8")
-
-    st.download_button(
-        label="📥 Download Results as CSV",
-        data=csv,
-        file_name=f"biotech_daily_screener_{timestamp}.csv",
-        mime="text/csv",
-    )
-
-    st.markdown("---")
+        st.markdown("---")
 
     # ---------------------------------------------------------------------------
     # NATIVE SCROLLABLE CONTAINER FOR COMBINED STOCKTITAN RSS FEEDS
