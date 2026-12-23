@@ -124,6 +124,16 @@ low_float_filter = st.sidebar.toggle(
     ),
 )
 
+# MINIMUM RVOL FILTER (3.0x or above)
+min_rvol_filter = st.sidebar.toggle(
+    "🔥 Min RVOL Filter (≥ 3.0x)",
+    value=False,
+    help=(
+        "Filters the scanned results and RSS news feed to only show biotech"
+        " stocks with a relative volume (RVOL) of at least 3.0"
+    ),
+)
+
 
 # Refresh Data button
 
@@ -529,7 +539,15 @@ if st.session_state.get("is_running", False):
             | ((df["Float"] > 0) & (df["Float"] <= 20_000_000))
         ]
 
-        # Filter RSS feed entries to only show items matching valid low-float tickers in the screener
+    # Apply Minimum RVOL Filter if toggled on (3.0x or above)
+    if min_rvol_filter:
+        df = df[
+            (df["Status"] != "OK")
+            | (pd.to_numeric(df["RVOL"], errors="coerce") >= 3.0)
+        ]
+
+    # Filter RSS feed entries to only show items matching active filters
+    if low_float_filter or min_rvol_filter:
         allowed_tickers = set(df[df["Status"] == "OK"]["Ticker"])
         clinical_rss_entries = [
             entry for entry in clinical_rss_entries if entry["ticker"] in allowed_tickers
@@ -727,8 +745,7 @@ if st.session_state.get("is_running", False):
         else:
             st.markdown(
                 "<p style='font-size: 11px; color: #6c757d;'>No entries found or"
-                " unable to fetch the RSS feeds matching the current low float"
-                " filter.</p>",
+                " unable to fetch the RSS feeds matching the current filters.</p>",
                 unsafe_allow_html=True,
             )
 
